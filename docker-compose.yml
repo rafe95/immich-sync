@@ -1,14 +1,14 @@
 # Immich Sync: the app plus its PostgreSQL database.
-# 1. cp .env.example .env and fill in the three secrets
-# 2. docker compose up -d --build
+# 1. cp .env.example .env and fill in POSTGRES_PASSWORD and SECRET_KEY
+# 2. docker compose pull && docker compose up -d
 # 3. open http://localhost:8080
+#
+# The image is published on GHCR (linux/amd64 and linux/arm64). Pin a tag instead of `latest`
+# if you want upgrades to be explicit. To build from this checkout instead of pulling, add
+# `build: .` under `app` and run `docker compose up -d --build`.
 services:
   app:
-    build: .
-    # To run the published image instead of building locally, replace the two lines below with
-    #   image: ghcr.io/rafe95/immich-sync:<tag>   (e.g. 0.1.0; see "Releases" in README.md)
-    # and start with `docker compose up -d` (use `pull` to update). Keep `build: .` to build from source.
-    image: immich-sync:local
+    image: ghcr.io/rafe95/immich-sync:latest
     restart: unless-stopped
     depends_on:
       db:

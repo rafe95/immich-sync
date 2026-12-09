@@ -2,7 +2,7 @@
 # Runs a compose file with the container runtime of your choice.
 #
 #   sh scripts/compose.sh dev  up -d      development database (docker-compose.dev.yml)
-#   sh scripts/compose.sh prod up -d --build   the full app (docker-compose.yml)
+#   sh scripts/compose.sh prod up -d           the full app (docker-compose.yml)
 #
 # Runtime: CONTAINER_RUNTIME=docker | podman | auto (default).
 # Read from the environment first, then from .env. "auto" uses docker if installed, otherwise podman.

@@ -21,10 +21,14 @@ Copy, move and sync photos and videos between Immich servers you have API keys f
 ```bash
 cp .env.example .env
 # fill in POSTGRES_PASSWORD and SECRET_KEY (openssl rand -hex 32)
-bun run app:up              # or: docker compose up -d --build / podman compose up -d --build
+docker compose pull && docker compose up -d
+# or: podman compose pull && podman compose up -d
+# or, on a machine with Bun: bun run app:up
 ```
 
-Docker and Podman both work. `bun run app:up` picks the runtime automatically (Docker if installed, otherwise Podman); force one with `bun run app:up:docker` or `bun run app:up:podman`, or set `CONTAINER_RUNTIME=docker|podman` in `.env`. `bun run app:logs` follows the app log and `bun run app:down` stops the stack (data stays in `./postgres`).
+`docker-compose.yml` pulls `ghcr.io/rafe95/immich-sync:latest` (linux/amd64 and linux/arm64). Pin a version tag in that file if you do not want `latest`. A new GHCR package is private until its visibility is changed in the GitHub package settings; until then, log in (`docker login ghcr.io` or `podman login ghcr.io`) or the pull fails.
+
+Docker and Podman both work. `bun run app:up` picks the runtime automatically (Docker if installed, otherwise Podman); force one with `bun run app:up:docker` or `bun run app:up:podman`, or set `CONTAINER_RUNTIME=docker|podman` in `.env`. It starts the published image; it does not build. `bun run app:logs` follows the app log and `bun run app:down` stops the stack (data stays in `./postgres`).
 
 Then open http://localhost:8080.
 
@@ -68,7 +72,7 @@ Open http://localhost:5173.
 | `bun run start` | Runs the backend (serves `frontend/dist` when `STATIC_DIR` is set) |
 | `bun run db:down` | Stops the development database |
 | `bun run db:up:docker` / `db:up:podman` | Start the development database with a specific runtime |
-| `bun run app:up` / `app:down` / `app:logs` | Build and start, stop, or follow the logs of the full app stack (`app:up:docker` and `app:up:podman` force a runtime) |
+| `bun run app:up` / `app:down` / `app:logs` | Pull and start, stop, or follow the logs of the full app stack (`app:up:docker` and `app:up:podman` force a runtime) |
 
 ## Layout
 
@@ -98,7 +102,7 @@ Open http://localhost:5173.
 
 Pushing a tag that starts with `v` (for example `v0.1.0`) runs `.github/workflows/release.yml`, which builds a multi-arch image (linux/amd64 and linux/arm64) and pushes it to `ghcr.io/rafe95/immich-sync`. Tags are `0.1.0`, `0.1`, `0` (not for `v0.x`) and `latest` (stable tags only, not pre-releases like `v0.2.0-rc.1`). The workflow can also be started manually from the Actions tab, which pushes a `sha-...` tag. CI (`.github/workflows/ci.yml`) runs typecheck, build and tests, including the database tests, on every push and pull request to `main`. The workflows have not been run on GitHub yet. The production image was built and started locally with Podman (health endpoint and built frontend served); the arm64 build under QEMU has not been tried.
 
-To run the published image, edit the `app` service in `docker-compose.yml` as described in its comment (use `image: ghcr.io/rafe95/immich-sync:<tag>` and drop `build: .`), then `docker compose up -d`. A new GHCR package is private until its visibility is changed in the GitHub package settings.
+`docker-compose.yml` already uses the published image (`ghcr.io/rafe95/immich-sync:latest`). To build from this checkout instead, add `build: .` under the `app` service and run `docker compose up -d --build`. A new GHCR package is private until its visibility is changed in the GitHub package settings.
 
 The licence is not chosen yet (see below), so published images carry no licence label.
 
