@@ -20,17 +20,22 @@ Copy, move and sync photos and videos between Immich servers you have API keys f
 
 ## Run with Docker Compose
 
+No clone needed: on the NAS, put the compose file in a folder and start it.
+
 ```bash
-docker compose up -d --build
-# or: podman compose up -d --build
-# or, on a machine with Bun: bun run app:up
+mkdir immich-sync && cd immich-sync
+curl -fsSLO https://raw.githubusercontent.com/rafe95/immich-sync/lean/docker-compose.yml
+docker compose up -d
+# or: podman compose up -d
 ```
+
+Update later with `docker compose pull && docker compose up -d`.
 
 No `.env` file is needed. Then open `http://<your-nas>:8080` (or http://localhost:8080 on the same machine) and add your Immich instances (URL + API key). There is no login, no users and no setup screen.
 
-`docker-compose.yml` builds the image from this checkout (`immich-sync:lean`). Do not pull `ghcr.io/rafe95/immich-sync:latest`: that is the main branch, which has accounts and login. Everything in `.env.example` is optional: `POSTGRES_PASSWORD` (default `immich_sync`; the database publishes no port, only the compose network reaches it), `SECRET_KEY` and `TZ`.
+`docker-compose.yml` uses the published image `ghcr.io/rafe95/immich-sync:lean` (linux/amd64 and linux/arm64), built from this branch. Do not use the `latest` tag: that is the main branch, which has accounts and login. To build from a checkout instead, add `build: .` under `app` and run `docker compose up -d --build`. Everything in `.env.example` is optional: `POSTGRES_PASSWORD` (default `immich_sync`; the database publishes no port, only the compose network reaches it), `SECRET_KEY` and `TZ`.
 
-Docker and Podman both work. `bun run app:up` picks the runtime automatically (Docker if installed, otherwise Podman); force one with `bun run app:up:docker` or `bun run app:up:podman`, or set `CONTAINER_RUNTIME=docker|podman` in `.env`. `bun run app:logs` follows the app log and `bun run app:down` stops the stack (data stays in `./postgres` and the `immich-sync-data` volume). After pulling new code, rebuild with `docker compose up -d --build`.
+Docker and Podman both work. `bun run app:up` picks the runtime automatically (Docker if installed, otherwise Podman); force one with `bun run app:up:docker` or `bun run app:up:podman`, or set `CONTAINER_RUNTIME=docker|podman` in `.env`. `bun run app:logs` follows the app log and `bun run app:down` stops the stack (data stays in `./postgres` and the `immich-sync-data` volume).
 
 ### Security model (no authentication)
 
@@ -105,7 +110,7 @@ Open http://localhost:5173.
 
 Pushing a tag that starts with `v` (for example `v0.1.0`) runs `.github/workflows/release.yml`, which builds a multi-arch image (linux/amd64 and linux/arm64) and pushes it to `ghcr.io/rafe95/immich-sync`. Tags are `0.1.0`, `0.1`, `0` (not for `v0.x`) and `latest` (stable tags only, not pre-releases like `v0.2.0-rc.1`). The workflow can also be started manually from the Actions tab, which pushes a `sha-...` tag. CI (`.github/workflows/ci.yml`) runs typecheck, build and tests, including the database tests, on every push and pull request to `main`. The workflows have not been run on GitHub yet. The production image was built and started locally with Podman (health endpoint and built frontend served); the arm64 build under QEMU has not been tried.
 
-On this lean branch `docker-compose.yml` builds from the checkout (`immich-sync:lean`) and does not use the published image: `ghcr.io/rafe95/immich-sync:latest` is the main branch, with authentication.
+On this lean branch the release workflow runs on every push to `lean` (and manually) and pushes `ghcr.io/rafe95/immich-sync:lean` plus a `lean-sha-...` tag; it never pushes version tags or `latest`, which stay with the main branch (with authentication). The paragraph above describes the main branch's workflow.
 
 The licence is not chosen yet (see below), so published images carry no licence label.
 

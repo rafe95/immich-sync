@@ -13,7 +13,7 @@ This branch is a lean variant for a home NAS on a trusted LAN. It must never be 
 - No authentication: no login, setup, users, sessions, password recovery, CSRF, `COOKIE_SECURE` or `TRUST_PROXY`. A single local owner replaces per-user accounts (ownership columns stay; all requests use that owner).
 - The `Origin`/`Host` check on state-changing `/api` requests replaces CSRF protection.
 - `SECRET_KEY` is optional; without it a random key is generated into `$DATA_DIR/secret.key` (`/app/data` in the image, the `immich-sync-data` volume). Losing it means re-entering API keys.
-- Binding `8080:8080` on all interfaces is intentional here; the database publishes no port. Compose builds the image locally (`immich-sync:lean`); the GHCR `latest` image is the main branch with auth.
+- Binding `8080:8080` on all interfaces is intentional here; the database publishes no port. Compose pulls `ghcr.io/rafe95/immich-sync:lean`, which `.github/workflows/release.yml` publishes on every push to `lean`; never publish `latest` or version tags from this branch (the GHCR `latest` image is the main branch with auth).
 - The data safety invariants below are unchanged. Where other sections or `SPEC.md`/`README.md` mention accounts or auth, this section wins on this branch.
 
 ## Workspace and commands

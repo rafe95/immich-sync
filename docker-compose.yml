@@ -1,14 +1,15 @@
 # Immich Sync (lean branch, NO authentication): the app plus its PostgreSQL database.
-# 1. docker compose up -d --build      (nothing to configure; no .env needed)
+# 1. put this file in a folder on the NAS and run: docker compose up -d   (no .env needed)
 # 2. open http://<your-nas>:8080
 # 3. add your Immich instances (URL + API key) in the UI
+# Update: docker compose pull && docker compose up -d
 #
-# This branch builds the image from this checkout. Do NOT pull ghcr.io/rafe95/immich-sync:latest:
-# that is the main branch, which has accounts and login.
+# The `lean` image tag is published from the lean branch (linux/amd64 and linux/arm64). Do NOT use the
+# `latest` tag: that is the main branch, which has accounts and login. To build from a checkout of this
+# branch instead, add `build: .` under `app` and run `docker compose up -d --build`.
 services:
   app:
-    build: .
-    image: immich-sync:lean
+    image: ghcr.io/rafe95/immich-sync:lean
     restart: unless-stopped
     depends_on:
       db:
