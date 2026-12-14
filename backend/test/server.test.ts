@@ -2,8 +2,6 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { memorySessionStore } from "../src/auth/sessions.ts";
-import type { UserDataEraser } from "../src/auth/user-deletion.ts";
 import { memoryInstanceStore } from "../src/instances/store.ts";
 import { memoryJobStore } from "../src/jobs/store.ts";
 import { unwiredExecutor } from "../src/runs/executor.ts";
@@ -27,13 +25,12 @@ beforeAll(async () => {
     port: 0,
     staticDir,
     db: { ping: async () => up },
-    auth: { sessions: memorySessionStore() },
+    owner: { id: "99999999-9999-4999-8999-999999999999", username: "local" },
     instances: { store: instanceStore, secretKey: "k".repeat(32) },
     jobs: svc.jobs,
     runs: svc.runs,
     dashboard: svc.dashboard,
     settings: svc.settings,
-    userDeletion: { jobs: jobStore, manager: svc.manager, eraser: {} as UserDataEraser }, // not exercised here
   });
   base = `http://127.0.0.1:${server.port}`;
 });
@@ -56,10 +53,14 @@ describe("server", () => {
     expect(await res.json()).toMatchObject({ status: "degraded", database: false });
   });
 
-  test("unknown API routes are JSON 401s without a session, never the app", async () => {
+  test("unknown API routes are JSON 404s, never the app", async () => {
     const res = await fetch(`${base}/api/nope`);
-    expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ message: "Authentication required." });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ message: "Not found" });
+  });
+
+  test("the removed account routes are gone", async () => {
+    for (const path of ["/api/setup/status", "/api/auth/me", "/api/users"]) expect((await fetch(`${base}${path}`)).status).toBe(404);
   });
 
   test("static files are served, other paths fall back to index.html", async () => {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api } from "./lib/session.svelte.ts";
+  import { api } from "./lib/client.ts";
   import { statusLabel } from "./lib/runs.ts";
   import { inZone, loadMapInput, refreshInterval, statusTone, summaryCards, type DashboardResponse } from "./lib/dashboard.ts";
   import type { MapInput } from "./lib/flow/map.ts";

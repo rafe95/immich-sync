@@ -6,7 +6,7 @@ import { isUuid } from "../instances/store.ts";
 import type { RunManager } from "../runs/manager.ts";
 import type { JobRecord, JobStore, ScheduleRecord } from "./store.ts";
 import { checkStepInstances, hasMoveStep, nextRuns, validateJobInput, validateScheduleInput } from "./validation.ts";
-import type { OwnerWriteContext } from "../auth/owner-writes.ts";
+import type { OwnerWrite } from "../auth/local-auth.ts";
 
 export type JobRouteDeps = {
   jobs: JobStore;
@@ -19,7 +19,7 @@ export type JobRouteDeps = {
   now?: () => Date;
 };
 
-type Ctx = { user: { id: string; username: string } } & OwnerWriteContext;
+type Ctx = { user: { id: string; username: string } } & { write: OwnerWrite };
 
 /** Reads an optional JSON object body: an empty body counts as {}. */
 async function readOptionalJson(req: Request): Promise<Record<string, unknown>> {

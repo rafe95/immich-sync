@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import RunView from "./RunView.svelte";
-  import { api } from "./lib/session.svelte.ts";
+  import { api } from "./lib/client.ts";
   import RunsTable from "./RunsTable.svelte";
   import { RUN_STATUSES, statusLabel, type Run, type RunStatus } from "./lib/runs.ts";
 

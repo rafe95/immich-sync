@@ -76,7 +76,7 @@ export const statusTone = (s: string): "success" | "error" | "warning" | "neutra
 /** The slice of the API client that the dashboard map needs (kept small so tests can fake it). */
 export type MapApi = Pick<ApiClient, "request" | "listInstances" | "listJobs" | "listRuns" | "getRun">;
 
-/** Everything the dashboard shows: the summary plus the inputs for the instance map. All calls are scoped to the signed-in user by the backend. */
+/** Everything the dashboard shows: the summary plus the inputs for the instance map. */
 export async function loadMapInput(api: MapApi): Promise<{ dashboard: DashboardResponse; map: MapInput }> {
   const [dashboard, instances, jobs, queued] = await Promise.all([
     api.request<DashboardResponse>("GET", "/api/dashboard"),

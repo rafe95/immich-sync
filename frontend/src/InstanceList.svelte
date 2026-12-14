@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Instance } from "./lib/api.ts";
-  import { api } from "./lib/session.svelte.ts";
+  import { api } from "./lib/client.ts";
   import { checkSummary } from "./lib/instances.ts";
 
   // The list view of the same instances the map draws. Editing and deleting happen in the shared side panel (onmanage).

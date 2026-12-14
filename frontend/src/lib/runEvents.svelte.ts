@@ -1,5 +1,5 @@
 import { eventsUrl, initialConsole, reconnectDelay, reduceEvents, type ConsoleState, type RunEvent, type RunStatus } from "./runs.ts";
-import type { api as Api } from "./session.svelte.ts";
+import type { api as Api } from "./client.ts";
 
 export type Connection = "connecting" | "live" | "reconnecting" | "closed";
 export type RunEvents = {
@@ -91,11 +91,11 @@ export function createRunEvents(api: Pick<typeof Api, "getRun" | "getRunLog">, r
       finish(status);
     });
     es.onerror = () => {
-      // The browser would retry on its own, but a closed source or a lost session needs handling here.
+      // The browser would retry on its own, but a closed source needs handling here.
       es?.close();
       if (stopped) return;
       connection = "reconnecting";
-      // A 401 is detected by asking the API; the client then flips the app to the login screen.
+      // Ask the API whether the run still exists.
       api.getRun(runId).catch((e) => {
         if (e && (e as { status?: number }).status === 404) {
           loadError = "This run no longer exists.";

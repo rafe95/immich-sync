@@ -2,9 +2,19 @@
 
 ## Project status and sources of truth
 
-- This is an early phase-1 implementation. Core supports read-only previews, streamed copy with checksum verification, verify-before-trash moves, and selected-asset partial metadata sync (favorites, visibility, nonempty descriptions, ratings, complete GPS pairs, resolvable date offsets, opt-in additive tags and owned albums, and opt-in crop/rotate/mirror edits copied to target assets that have none). Full metadata sync is not implemented. The backend wires core execution and a time-zone-aware scheduler to persisted jobs/runs, per-instance locks, history/retention, SSE, dashboard summaries, instance checks and throttled progress. Authentication includes atomic first-run setup, admin/user accounts, PostgreSQL sessions, CSRF, argon2id hashes, TRUST_PROXY-aware backoff and log-delivered admin password recovery (`backend/src/auth/recovery.ts`: a single-use 15-minute token, admins only, held in memory as a hash); there is no ADMIN_PASSWORD. Every account, admins included, sees only its own instances/jobs/schedules/runs; admins additionally manage users and global retention. User deletion locks out, cancels and waits before erasing app data, never Immich data. The frontend has login/setup, Settings, Users with counted deletion confirmation, a Dashboard whose Svelte Flow instance map also manages instances (there is no separate Instances screen), Run/live console with a run diagram, Jobs with a pipeline editor plus batch/schedule editors, and History. The Svelte Flow screens were checked by hand in a browser with dry runs, one small real copy, one real move of 3 assets and one real metadata-sync run that found nothing to change; a metadata-sync run that writes a field was watched once (the favorite flag only; other field types have not been exercised against a real server) and a scheduled run was (an hourly schedule fired on time), and there is no mobile layout. Executor and scheduler validation uses fake Immich and clocks; do not claim full browser or live-server compatibility. See README for current verification limits and do not describe planned behavior as existing functionality.
+- This is an early phase-1 implementation. Core supports read-only previews, streamed copy with checksum verification, verify-before-trash moves, and selected-asset partial metadata sync (favorites, visibility, nonempty descriptions, ratings, complete GPS pairs, resolvable date offsets, opt-in additive tags and owned albums, and opt-in crop/rotate/mirror edits copied to target assets that have none). Full metadata sync is not implemented. The backend wires core execution and a time-zone-aware scheduler to persisted jobs/runs, per-instance locks, history/retention, SSE, dashboard summaries, instance checks and throttled progress. There is no authentication on this branch (see Lean branch). The frontend has Settings, a Dashboard whose Svelte Flow instance map also manages instances (there is no separate Instances screen), Run/live console with a run diagram, Jobs with a pipeline editor plus batch/schedule editors, and History. The Svelte Flow screens were checked by hand in a browser with dry runs, one small real copy, one real move of 3 assets and one real metadata-sync run that found nothing to change; a metadata-sync run that writes a field was watched once (the favorite flag only; other field types have not been exercised against a real server) and a scheduled run was (an hourly schedule fired on time), and there is no mobile layout. Executor and scheduler validation uses fake Immich and clocks; do not claim full browser or live-server compatibility. See README for current verification limits and do not describe planned behavior as existing functionality.
 - `SPEC.md` is the product specification. Follow its goals, safety rules, and out-of-scope list; `README.md` documents current implementation, supported commands, and the roadmap. If implementation reality and the specification differ, preserve the distinction and update the relevant docs when behavior changes.
 - Implement incrementally in the existing packages. Avoid introducing unrelated infrastructure or replacing the selected stack without an explicit requirement.
+
+## Lean branch (no authentication)
+
+This branch is a lean variant for a home NAS on a trusted LAN. It must never be exposed to the internet.
+
+- No authentication: no login, setup, users, sessions, password recovery, CSRF, `COOKIE_SECURE` or `TRUST_PROXY`. A single local owner replaces per-user accounts (ownership columns stay; all requests use that owner).
+- The `Origin`/`Host` check on state-changing `/api` requests replaces CSRF protection.
+- `SECRET_KEY` is optional; without it a random key is generated into `$DATA_DIR/secret.key` (`/app/data` in the image, the `immich-sync-data` volume). Losing it means re-entering API keys.
+- Binding `8080:8080` on all interfaces is intentional here; the database publishes no port. Compose builds the image locally (`immich-sync:lean`); the GHCR `latest` image is the main branch with auth.
+- The data safety invariants below are unchanged. Where other sections or `SPEC.md`/`README.md` mention accounts or auth, this section wins on this branch.
 
 ## Workspace and commands
 
@@ -53,15 +63,13 @@ These are hard requirements for any transfer or mutation implementation:
 - Refuse a source and target that are the same server and same user. Partner-shared assets are excluded as specified, and trashed source assets are excluded by default; the `includeTrashed` option (copy and `sync_metadata` only, never move) opts in to the source's trash and never changes the target-trash rule above.
 - A failure on one asset should be logged and handled according to the operation's rules without losing already verified work. Cancellation must not trash unverified or half-completed assets.
 - Preserve metadata semantics from `SPEC.md`: source values are applied where they differ, target-only data is not removed, and people/face names are not synced.
-- Keep the backend as the only component that communicates with Immich. Do not return API keys to the browser, include keys or credential-bearing URLs in logs, or weaken the default localhost deployment. The one credential written to the log on purpose is the admin password recovery token: reading the log is the operator's proof of access. It is single-use, valid for 15 minutes, stored only as a hash, never returned in a response, and log lines never contain passwords.
+- Keep the backend as the only component that communicates with Immich. Do not return API keys to the browser, include keys or credential-bearing URLs in logs,. Never publish the database port in compose. Log lines never contain passwords, API keys or the secret key.
 
-## Account ownership
+## Ownership (single local owner)
 
-- Every user, including admins, can access only their own instances, jobs, schedules, runs, events and dashboard. Admin privileges add only user management and the global retention setting; they do not bypass ownership.
-- Pass the authenticated owner to request-facing stores and run starts. Keep scheduler/executor system operations explicitly separate. Check run ownership before reading events, SSE or cancellation; return 404 for foreign ids. Jobs may use only their owner's instances. Aliases and defaults are per owner.
-- Deleting a user locks them out, ends sessions, disables schedules, cancels and waits for runs (including starts in flight), then transactionally erases their app data. Timeout returns 409 and keeps both the data and lockout for retry. Never touch Immich as part of account deletion. Count only non-deleting admins for last-admin protection.
-- Authenticated owner mutations must use `AuthContext.write` around persistence, after reading request bodies and doing external checks. Authentication and deletion must share the same `UserStore` object so the process-local owner-write barrier drains admitted writes before erasure; scheduled skipped records must stay tracked as in-flight starts. This is a single-backend execution model, not distributed coordination across backend replicas.
-- Migration 0005 assigns legacy rows to the oldest admin; when no user exists, nullable owners are claimed atomically by first-run setup. Ordinary account creation or a closed setup must never claim/reassign rows.
+- Ownership columns remain, but there is exactly one implicit local owner, resolved at startup (the oldest admin when the database came from main, otherwise a created `local` user). Every request, run start and scheduler operation uses that owner; there are no accounts, sessions, roles or user management.
+- Keep stores owner-scoped as before and keep scheduler/executor system operations explicitly separate. Do not add code that reassigns or erases rows by owner. Never touch Immich data when changing app data.
+- The owner-write barrier and in-flight start tracking, where they still exist, remain a single-backend model, not coordination across backend replicas.
 
 ## Jobs, persistence, and logs
 
@@ -72,7 +80,7 @@ When implementing the planned job system, use `SPEC.md` as the behavior contract
 - Run batch steps in order. Validate all instances before step 1, and record skipped/not-run outcomes when a step stops the job.
 - Keep structured progress and summary events usable by both the live console and history. SSE reconnects should resume from the last event received.
 - Schedules must honor their time zone, enabled/paused state, no-overlap rule, and documented missed-run default. A scheduled move requires explicit confirmation when configured.
-- State-changing API requests require authentication and CSRF protection. Encrypt stored API keys with `SECRET_KEY`; fail closed when required secrets are absent.
+- State-changing API requests with an `Origin` header whose host differs from `Host` get 403 (the only request guard on this branch). Encrypt stored API keys with the secret key (`SECRET_KEY` if set, at least 32 characters, otherwise `$DATA_DIR/secret.key`, auto-generated with mode 600); fail closed if the key cannot be read or written.
 
 ## Tests
 

@@ -1,7 +1,6 @@
-import { ConfigError, loadConfig } from "./config.ts";
+import { ConfigError, loadConfig, resolveSecretKey } from "./config.ts";
 import { pgUserStore } from "./auth/users.ts";
-import { pgSessionStore } from "./auth/sessions.ts";
-import { pgUserDataEraser } from "./auth/user-deletion.ts";
+import { resolveLocalOwner } from "./auth/local-owner.ts";
 import { pgInstanceStore } from "./instances/store.ts";
 import { connectDb, migrate } from "./db/index.ts";
 import { pgJobStore } from "./jobs/store.ts";
@@ -13,8 +12,10 @@ import { createServer } from "./server.ts";
 
 async function main() {
   let config;
+  let secretKey: string;
   try {
     config = loadConfig();
+    secretKey = await resolveSecretKey(config);
   } catch (err) {
     if (err instanceof ConfigError) {
       console.error(err.message);
@@ -27,11 +28,13 @@ async function main() {
   const applied = await migrate(db.sql);
   if (applied.length) console.log(`Database migrations applied: ${applied.join(", ")}`);
 
+  const owner = await resolveLocalOwner(pgUserStore(db.sql));
+  console.log(`Running as the single local owner "${owner.username}" (no login).`);
+
   const instanceStore = pgInstanceStore(db.sql);
   const runStore = pgRunStore(db.sql);
-  const executor = createCoreExecutor({ instances: instanceStore.system, secretKey: config.secretKey });
-  const userStore = pgUserStore(db.sql);
-  const owners = { isDeleting: async (ownerId: string) => (await userStore.get(ownerId))?.deletingAt != null };
+  const executor = createCoreExecutor({ instances: instanceStore.system, secretKey });
+  const owners = { isDeleting: async () => false };
   const jobStore = pgJobStore(db.sql);
   const services = createJobRunServices({ instances: instanceStore, jobs: jobStore, runs: runStore, executor, owners });
   const interrupted = await services.manager.recoverInterrupted();
@@ -43,14 +46,12 @@ async function main() {
     port: config.port,
     staticDir: config.staticDir,
     db,
-    auth: { users: userStore, sessions: pgSessionStore(db.sql), secureCookies: config.cookieSecure },
-    instances: { store: instanceStore, secretKey: config.secretKey },
+    owner,
+    instances: { store: instanceStore, secretKey },
     jobs: services.jobs,
     runs: services.runs,
     dashboard: services.dashboard,
     settings: services.settings,
-    userDeletion: { ...services.userDeletion, manager: services.manager, eraser: pgUserDataEraser(db.sql) },
-    trustProxy: config.trustProxy,
   });
   await pruner.start();
   await services.scheduler.start();

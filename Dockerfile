@@ -14,7 +14,7 @@ RUN bun run build
 # --- runtime: backend + core sources, built frontend --------------------------
 FROM oven/bun:1.4.2-alpine
 LABEL org.opencontainers.image.title="immich-sync" \
-      org.opencontainers.image.description="Copy and move photos between Immich servers, with scheduled and batch jobs." \
+      org.opencontainers.image.description="Copy and move photos between Immich servers, with scheduled and batch jobs (lean, no auth)." \
       org.opencontainers.image.source="https://github.com/rafe95/immich-sync" \
       org.opencontainers.image.url="https://github.com/rafe95/immich-sync" \
       org.opencontainers.image.version="" \
@@ -27,7 +27,8 @@ WORKDIR /app
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8080 \
-    STATIC_DIR=/app/frontend/dist
+    STATIC_DIR=/app/frontend/dist \
+    DATA_DIR=/app/data
 COPY package.json bun.lock ./
 COPY core/package.json core/
 COPY backend/package.json backend/
@@ -38,6 +39,8 @@ COPY backend/src backend/src
 COPY --from=build /app/frontend/dist frontend/dist
 # Sources copied from a host with restrictive permissions (e.g. 600) must stay readable by the non-root user.
 RUN chmod -R a+rX /app
+# Writable data directory (holds secret.key). Created and owned by bun before USER bun so a fresh named volume inherits it.
+RUN mkdir -p /app/data && chown bun:bun /app/data
 USER bun
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \

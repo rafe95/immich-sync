@@ -88,7 +88,7 @@ async function setup(start = "2026-03-01T08:00:00Z") {
 }
 
 describe("scheduler", () => {
-  test("deletion disables schedules and removes their armed timers", async () => {
+  test("disabling schedules and reloading removes their armed timers", async () => {
     const clock = fakeTimers("2026-03-01T08:00:00Z");
     const jobs = memoryJobStore();
     const svc = createJobRunServices({ jobs, instances: memoryInstanceStore(), runs: memoryRunStore(), executor: { run: async () => { throw new Error("must not execute"); } } as never, owners: { isDeleting: async () => false }, scheduler: { timers: clock.timers } });
@@ -96,7 +96,8 @@ describe("scheduler", () => {
     await jobs.upsertSchedule(OWNER, job.id, { cron: "0 9 * * *", timezone: "UTC", enabled: true, catchUp: false, moveConfirmedAt: null });
     await svc.scheduler.start();
     expect(svc.scheduler.armedCount()).toBe(1);
-    await svc.userDeletion.jobs.system.disableSchedules(OWNER);
+    await jobs.system.disableSchedules(OWNER);
+    await svc.scheduler.reload();
     expect(svc.scheduler.armedCount()).toBe(0);
     expect(clock.pending()).toBe(0);
     svc.scheduler.stop();

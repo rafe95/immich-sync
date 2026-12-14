@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Instance } from "../lib/api.ts";
-  import { api } from "../lib/session.svelte.ts";
+  import { api } from "../lib/client.ts";
   import { jobsUsing } from "../lib/instances.ts";
   import type { MapInput } from "../lib/flow/map.ts";
   import InstanceCheckView from "../InstanceCheckView.svelte";

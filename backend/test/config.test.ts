@@ -13,15 +13,24 @@ describe("loadConfig", () => {
       port: 8080,
       databaseUrl: valid.DATABASE_URL,
       secretKey: valid.SECRET_KEY,
+      dataDir: "./data",
       staticDir: null,
-      cookieSecure: "auto",
-      trustProxy: false,
     });
   });
 
-  test("TRUST_PROXY defaults to false and must be true or false", () => {
-    expect(loadConfig({ ...valid, TRUST_PROXY: "true" }).trustProxy).toBe(true);
-    expect(() => loadConfig({ ...valid, TRUST_PROXY: "yes" })).toThrow(ConfigError);
+  test("SECRET_KEY is optional; DATA_DIR overrides the default", () => {
+    const { SECRET_KEY: _omit, ...noKey } = valid;
+    expect(loadConfig({ ...noKey, DATA_DIR: "/data" })).toMatchObject({ secretKey: null, dataDir: "/data" });
+  });
+
+  test("a short SECRET_KEY is refused", () => {
+    expect(() => loadConfig({ ...valid, SECRET_KEY: "short" })).toThrow("SECRET_KEY");
+  });
+
+  test("removed account settings are not part of the config", () => {
+    const config = loadConfig({ ...valid, COOKIE_SECURE: "true", TRUST_PROXY: "true" });
+    expect(Object.keys(config)).not.toContain("cookieSecure");
+    expect(Object.keys(config)).not.toContain("trustProxy");
   });
 
   test("HOST overrides the loopback default", () => {

@@ -3,8 +3,6 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { SQL } from "bun";
 import { migrate } from "../src/db/migrate.ts";
 import { pgInstanceStore } from "../src/instances/store.ts";
-import { hashPassword } from "../src/auth/auth.ts";
-import { pgUserStore } from "../src/auth/users.ts";
 import { pgJobStore } from "../src/jobs/store.ts";
 import type { StepInput } from "../src/jobs/validation.ts";
 import { createRunManager } from "../src/runs/manager.ts";
@@ -32,10 +30,9 @@ describe.skipIf(!url)("jobs and runs (PostgreSQL)", () => {
   test("setup: schema and instances", async () => {
     await sql!.unsafe(`create schema ${schema}`);
     await migrate(sql!);
-    const users = pgUserStore(sql!);
-    const hash = await hashPassword("a long enough password");
-    OWNER = (await users.create("owner", hash, "admin")).id;
-    OTHER = (await users.create("other", hash, "user")).id;
+    // The stores stay owner-scoped in the schema even though the lean app has a single owner.
+    [{ id: OWNER }] = await sql!`insert into users (username, role, password_hash) values ('owner', 'admin', 'x') returning id`;
+    [{ id: OTHER }] = await sql!`insert into users (username, role, password_hash) values ('other', 'user', 'x') returning id`;
     const inst = pgInstanceStore(sql!);
     const mk = async (alias: string) => (await inst.create(OWNER, { alias, apiUrl: `http://${alias}/api`, apiKeyEnc: Buffer.from("k"), note: null, isDefault: false })).id;
     [A, B, C] = [await mk("a"), await mk("b"), await mk("c")];

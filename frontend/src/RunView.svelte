@@ -5,7 +5,7 @@
   import RunStepDetail from "./flow/RunStepDetail.svelte";
   import { createRunEvents, type RunEvents } from "./lib/runEvents.svelte.ts";
   import { stepProgressLabel, triggerLabel } from "./lib/flow/run.ts";
-  import { api } from "./lib/session.svelte.ts";
+  import { api } from "./lib/client.ts";
   import { formatDuration, formFromRun, isTerminal, logAsJson, logAsText, operationLabel, statusClass, statusLabel, type Run, type RunStatus } from "./lib/runs.ts";
 
   /** A run's header, console, cancel, log download and "Run for real". Shared by the Run and History screens. */

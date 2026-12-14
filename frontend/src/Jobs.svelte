@@ -7,7 +7,7 @@
   import JobCard from "./JobCard.svelte";
   import type { JobRecord, ScheduleRecord } from "./lib/jobs.ts";
   import type { Run } from "./lib/runs.ts";
-  import { api } from "./lib/session.svelte.ts";
+  import { api } from "./lib/client.ts";
 
   let { onrun, openJobId = $bindable(null) }: { onrun: (runId: string) => void; openJobId?: string | null } = $props();
 

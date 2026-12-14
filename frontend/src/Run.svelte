@@ -7,7 +7,7 @@
   import RunView from "./RunView.svelte";
   import ConfirmDialog from "./ui/ConfirmDialog.svelte";
   import { ApiError, type Instance } from "./lib/api.ts";
-  import { api } from "./lib/session.svelte.ts";
+  import { api } from "./lib/client.ts";
   import { buildRunBody, defaultForm, formFromRun, operationLabel, type Run, type RunForm } from "./lib/runs.ts";
 
   const RANGE_OPTIONS = [{ value: "all", label: "All assets" }, { value: "window", label: "Date window" }] as const;

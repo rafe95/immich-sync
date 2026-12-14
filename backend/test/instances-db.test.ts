@@ -2,12 +2,11 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { SQL } from "bun";
 import { pgUserStore } from "../src/auth/users.ts";
-import { pgSessionStore, hashToken } from "../src/auth/sessions.ts";
 import { migrate } from "../src/db/migrate.ts";
 import { decryptSecret, encryptSecret } from "../src/crypto.ts";
 import { AliasTakenError, InstanceInUseError, pgInstanceStore } from "../src/instances/store.ts";
 import { startFakeImmich } from "../../core/test/fake-immich.ts";
-import { loggedIn, SECRET, startTestServer } from "./helpers.ts";
+import { client, SECRET, startTestServer } from "./helpers.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const schema = `test_inst_${Date.now()}`;
@@ -19,36 +18,16 @@ afterAll(async () => {
   await sql.close();
 });
 
-describe.skipIf(!url)("sessions and instances (PostgreSQL)", () => {
-  test("migrations create the sessions table", async () => {
+describe.skipIf(!url)("instances (PostgreSQL)", () => {
+  test("migrations apply", async () => {
     await sql!.unsafe(`create schema ${schema}`);
     expect(await migrate(sql!)).toEqual(["0001_init.sql", "0002_sessions.sql", "0003_skipped_runs.sql", "0004_users.sql", "0005_ownership.sql"]);
   });
 
-  test("session store: create, get, expire, delete", async () => {
-    const s = pgSessionStore(sql!);
-    const now = new Date();
-    const user = await pgUserStore(sql!).create("sessionuser", "hash", "user");
-    await s.create(hashToken("a"), { csrfToken: "c1", expiresAt: new Date(now.getTime() + 60_000), userId: user.id });
-    await s.create(hashToken("old"), { csrfToken: "c2", expiresAt: new Date(now.getTime() - 1000), userId: user.id });
-    expect((await s.get(hashToken("a"), now))?.csrfToken).toBe("c1");
-    expect(await s.get(hashToken("old"), now)).toBeNull();
-    await s.purgeExpired(now);
-    const [{ count }] = await sql!`select count(*)::int as count from sessions`;
-    expect(count).toBe(1);
-    await s.delete(hashToken("a"));
-    expect(await s.get(hashToken("a"), now)).toBeNull();
-    // deleting the user removes their sessions
-    await s.create(hashToken("b"), { csrfToken: "c3", expiresAt: new Date(now.getTime() + 60_000), userId: user.id });
-    await pgUserStore(sql!).delete(user.id);
-    expect(await s.get(hashToken("b"), now)).toBeNull();
-  });
-
   test("instance store: bytea round trip, alias conflict, single default, in-use delete, check jsonb", async () => {
     const store = pgInstanceStore(sql!);
-    const users = pgUserStore(sql!);
-    const owner = (await users.create("inst-owner", "x", "admin")).id;
-    const other = (await users.create("inst-other", "x", "user")).id;
+    const [{ id: owner }] = await sql!`insert into users (username, role, password_hash) values ('inst-owner', 'admin', 'x') returning id`;
+    const [{ id: other }] = await sql!`insert into users (username, role, password_hash) values ('inst-other', 'user', 'x') returning id`;
     const enc = encryptSecret("KEY-A", SECRET);
     const a = await store.create(owner, { alias: "a", apiUrl: "http://a/api", apiKeyEnc: enc, note: null, isDefault: true });
     expect(decryptSecret((await store.getKeyEnc(owner, a.id))!, SECRET)).toBe("KEY-A");
@@ -80,10 +59,9 @@ describe.skipIf(!url)("sessions and instances (PostgreSQL)", () => {
   test("full API on PostgreSQL: create, check against the fake Immich, in-use 409", async () => {
     const fake = startFakeImmich();
     const store = pgInstanceStore(sql!);
-    const t = startTestServer({ store, sessions: pgSessionStore(sql!), users: pgUserStore(sql!) });
-    await t.ready;
+    const t = await startTestServer({ store, users: pgUserStore(sql!) });
     try {
-      const { call } = await loggedIn(t.base);
+      const { call } = client(t.base);
       const created = await (await call("POST", "/api/instances", { alias: "fake", apiUrl: fake.url, apiKey: fake.apiKey })).json();
       const raw = await sql!`select api_key_enc from instances where id = ${created.id}`;
       expect(Buffer.from(raw[0].api_key_enc).includes(Buffer.from(fake.apiKey))).toBe(false);

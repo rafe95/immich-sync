@@ -1,32 +1,37 @@
-# Immich Sync: the app plus its PostgreSQL database.
-# 1. cp .env.example .env and fill in POSTGRES_PASSWORD and SECRET_KEY
-# 2. docker compose pull && docker compose up -d
-# 3. open http://localhost:8080
+# Immich Sync (lean branch, NO authentication): the app plus its PostgreSQL database.
+# 1. docker compose up -d --build      (nothing to configure; no .env needed)
+# 2. open http://<your-nas>:8080
+# 3. add your Immich instances (URL + API key) in the UI
 #
-# The image is published on GHCR (linux/amd64 and linux/arm64). Pin a tag instead of `latest`
-# if you want upgrades to be explicit. To build from this checkout instead of pulling, add
-# `build: .` under `app` and run `docker compose up -d --build`.
+# This branch builds the image from this checkout. Do NOT pull ghcr.io/rafe95/immich-sync:latest:
+# that is the main branch, which has accounts and login.
 services:
   app:
-    image: ghcr.io/rafe95/immich-sync:latest
+    build: .
+    image: immich-sync:lean
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8080:8080" # localhost only; see README before exposing it
+      # Reachable from your LAN on purpose (home NAS). There is NO authentication: anyone who can reach
+      # this port can use your stored Immich API keys. Never port-forward it to the internet.
+      - "8080:8080"
     environment:
       TZ: ${TZ:-Europe/Lisbon}
-      DATABASE_URL: postgres://immich_sync:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/immich_sync
-      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env} # encrypts stored API keys
-      TRUST_PROXY: ${TRUST_PROXY:-false} # true only behind your own reverse proxy: login limits then use X-Forwarded-For
+      DATABASE_URL: postgres://immich_sync:${POSTGRES_PASSWORD:-immich_sync}@db:5432/immich_sync
+      # Optional. Empty means: generate and keep a key in /app/data/secret.key (volume below).
+      SECRET_KEY: ${SECRET_KEY:-}
+    volumes:
+      - immich-sync-data:/app/data # secret.key, which encrypts stored API keys: back it up
 
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    # No published port: only the compose network can reach the database.
     environment:
       POSTGRES_USER: immich_sync
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-immich_sync}
       POSTGRES_DB: immich_sync
     volumes:
       - ./postgres:/var/lib/postgresql/data
@@ -35,3 +40,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+volumes:
+  immich-sync-data:

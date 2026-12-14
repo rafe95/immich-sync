@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ApiError, type Instance } from "./lib/api.ts";
-  import { api } from "./lib/session.svelte.ts";
+  import { api } from "./lib/client.ts";
   import { buildJobBody, defaultStep, duplicateStep, jobSnapshot, MAX_STEPS, normalizeStepForm, stepFromRecord, type JobRecord, type StepForm } from "./lib/jobs.ts";
   import type { Operation } from "./lib/runs.ts";
   import { reorderByY, scheduleWarning, stepProblems } from "./lib/flow/pipeline.ts";

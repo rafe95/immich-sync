@@ -36,7 +36,7 @@ const form = (root: HTMLElement) => root.querySelector("form")!;
 const submit = (root: HTMLElement) => form(root).dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 
 beforeEach(async () => {
-  const { api } = await import("./lib/session.svelte.ts");
+  const { api } = await import("./lib/client.ts");
   realApi.createJob ??= api.createJob;
   realApi.updateJob ??= api.updateJob;
   Object.assign(api, {
@@ -57,7 +57,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
-  const { api } = await import("./lib/session.svelte.ts");
+  const { api } = await import("./lib/client.ts");
   Object.assign(api, realApi);
 });
 

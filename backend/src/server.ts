@@ -2,10 +2,8 @@
 
 import { join, normalize } from "node:path";
 import pkg from "../package.json" with { type: "json" };
-import { clientKeyFor, createAuth, type AuthOptions } from "./auth/auth.ts";
+import { createLocalAuth, type LocalUser } from "./auth/local-auth.ts";
 import { createDashboardRoutes, type DashboardDeps } from "./dashboard.ts";
-import { createUserRoutes } from "./auth/user-routes.ts";
-import { createUserDeletion, type UserDeletionDeps } from "./auth/user-deletion.ts";
 import { json } from "./http.ts";
 import { createSettingsRoutes, type SettingsDeps } from "./settings.ts";
 import { createJobRoutes, type JobRouteDeps } from "./jobs/routes.ts";
@@ -18,31 +16,24 @@ export type ServerDeps = {
   port: number;
   staticDir: string | null;
   db: { ping(): Promise<boolean> };
-  auth: AuthOptions;
+  /** The one implicit owner of every request (lean build: no accounts). */
+  owner: LocalUser;
   instances: InstanceRouteDeps;
   jobs: JobRouteDeps;
   runs: RunRouteDeps;
   dashboard: DashboardDeps;
   settings: SettingsDeps;
-  /** Deleting a user: what it needs besides the auth stores. */
-  userDeletion: Pick<UserDeletionDeps, "jobs" | "manager" | "eraser" | "timeoutMs">;
-  /** Trust X-Forwarded-For for the login backoff key (TRUST_PROXY). */
-  trustProxy?: boolean;
 };
 
 export function createServer(deps: ServerDeps) {
-  const auth = createAuth(deps.auth);
-  const deletion = createUserDeletion({ users: auth.users, sessions: auth.sessions, ...deps.userDeletion });
-  const users = createUserRoutes({ users: auth.users, sessions: auth.sessions, deletion, eraser: deps.userDeletion.eraser });
+  const auth = createLocalAuth(deps.owner);
   const instances = createInstanceRoutes(deps.instances);
   const jobs = createJobRoutes(deps.jobs);
   const runs = createRunRoutes(deps.runs);
   const dashboard = createDashboardRoutes(deps.dashboard);
   const settings = createSettingsRoutes(deps.settings);
-  const clientKey = (req: Request): string => clientKeyFor(req, server.requestIP(req)?.address, deps.trustProxy ?? false);
-  // Every /api route except health, setup status/setup, login and password recovery goes through auth.protect (session + CSRF).
+  // Every /api route except health goes through auth.protect (implicit owner + same-origin check).
   const p = auth.protect;
-  const admin = auth.protectAdmin;
 
   const server: Bun.Server<undefined> = Bun.serve({
     hostname: deps.hostname ?? "127.0.0.1",
@@ -54,23 +45,6 @@ export function createServer(deps: ServerDeps) {
           return json({ status: database ? "ok" : "degraded", database, version: pkg.version }, database ? 200 : 503);
         },
       },
-      "/api/setup/status": { GET: auth.setupStatus },
-      "/api/setup": { POST: (req) => auth.setup(req, clientKey(req)) },
-      "/api/auth/login": { POST: (req) => auth.login(req, clientKey(req)) },
-      "/api/auth/logout": { POST: auth.logout },
-      "/api/auth/me": { GET: auth.me },
-      "/api/auth/password": { POST: auth.changePassword(clientKey) },
-      "/api/auth/recovery": { POST: (req) => auth.requestRecovery(req, clientKey(req)) },
-      "/api/auth/recovery/complete": { POST: (req) => auth.completeRecovery(req, clientKey(req)) },
-      "/api/users": { GET: admin(users.list), POST: admin(users.create) },
-      "/api/users/:id": {
-        PATCH: admin(users.update),
-        DELETE: admin((req, ctx) => {
-          server.timeout(req, 0);
-          return users.remove(req, ctx);
-        }),
-      },
-      "/api/users/:id/data": { GET: admin(users.data) },
       "/api/instances": { GET: p(instances.list), POST: p(instances.create) },
       "/api/instances/:id": { GET: p(instances.get), PATCH: p(instances.update), DELETE: p(instances.remove) },
       "/api/instances/:id/check": { POST: p(instances.check) },
@@ -85,7 +59,7 @@ export function createServer(deps: ServerDeps) {
       "/api/runs/:id/log": { GET: p(runs.log) },
       "/api/runs/:id/events": { GET: p((req, ctx) => runs.events(req, ctx, server)) },
       "/api/dashboard": { GET: p(dashboard.get) },
-      "/api/settings/retention": { GET: admin(settings.getRetention), PUT: admin(settings.putRetention) },
+      "/api/settings/retention": { GET: p(settings.getRetention), PUT: p(settings.putRetention) },
       "/api/*": p(() => json({ message: "Not found" }, 404)),
     },
     fetch: (req) => serveStatic(deps.staticDir, new URL(req.url).pathname),

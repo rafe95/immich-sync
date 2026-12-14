@@ -3,7 +3,7 @@
   import Segmented from "./ui/Segmented.svelte";
   import { ApiError } from "./lib/api.ts";
   import { relativeIn } from "./lib/jobCard.ts";
-  import { api } from "./lib/session.svelte.ts";
+  import { api } from "./lib/client.ts";
   import {
     browserTimezone, buildScheduleBody, cronFromForm, defaultScheduleForm, describeCron, filterTimezones, formatWhen, formFromSchedule, hasMove, isValidTimezone,
     needsMoveConfirmation, timezoneList, validateScheduleForm, WEEKDAYS, type JobRecord, type ScheduleForm, type ScheduleRecord,

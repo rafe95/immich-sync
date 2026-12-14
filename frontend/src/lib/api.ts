@@ -32,19 +32,11 @@ export type Instance = {
 };
 export type InstanceInput = { alias?: string; apiUrl?: string; apiKey?: string; note?: string | null; isDefault?: boolean };
 
-export type UserRole = "admin" | "user";
-export type SessionUser = { id: string; username: string; role: UserRole };
-export type UserRecord = { id: string; username: string; role: UserRole; createdAt: string; lastLoginAt: string | null; deletingAt: string | null };
-export type UserDataCounts = { instances: number; jobs: number; runs: number };
-export type AuthResponse = { authenticated?: boolean; csrfToken: string; user?: SessionUser };
-
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
     readonly problems: string[] = [],
-    /** True when the backend answered that no user exists yet (first-run setup is required). */
-    readonly needsSetup: boolean = false,
   ) {
     super(message);
   }
@@ -52,94 +44,29 @@ export class ApiError extends Error {
 
 export type ApiClientOptions = {
   fetch?: typeof fetch;
-  /** Called after a 401 (session missing or expired); the CSRF token has already been cleared. */
-  onUnauthorized?: () => void;
 };
 
 export function createApiClient(options: ApiClientOptions = {}) {
-  // The CSRF token lives in memory only: never localStorage, never a cookie we set.
-  let csrfToken: string | null = null;
-
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const headers: Record<string, string> = { accept: "application/json" };
     if (body !== undefined) headers["content-type"] = "application/json";
-    if (method !== "GET" && method !== "HEAD" && csrfToken) headers["x-csrf-token"] = csrfToken;
     const doFetch = options.fetch ?? fetch;
     const res = await doFetch(path, {
       method,
       headers,
-      credentials: "include",
+      credentials: "same-origin",
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     if (!res.ok) {
-      if (res.status === 401) {
-        csrfToken = null;
-        options.onUnauthorized?.();
-      }
       const problems = Array.isArray(data?.problems) ? (data.problems as string[]) : [];
-      throw new ApiError(res.status, typeof data?.message === "string" ? data.message : `HTTP ${res.status}`, problems, data?.needsSetup === true);
+      throw new ApiError(res.status, typeof data?.message === "string" ? data.message : `HTTP ${res.status}`, problems);
     }
     return data as T;
   }
 
-  const remember = (r: { csrfToken: string }) => {
-    csrfToken = r.csrfToken;
-  };
-
   return {
     request,
-    hasCsrfToken: () => csrfToken !== null,
-    async login(username: string, password: string): Promise<SessionUser | null> {
-      const r = await request<AuthResponse>("POST", "/api/auth/login", { username, password });
-      remember(r);
-      return r.user ?? null;
-    },
-    /** Asks the backend to write an admin password reset token to its log; returns the (constant) answer. */
-    async requestRecovery(username: string): Promise<string> {
-      return (await request<{ message: string }>("POST", "/api/auth/recovery", { username })).message;
-    },
-    /** Sets a new password with a logged reset token and signs in. */
-    async completeRecovery(token: string, newPassword: string): Promise<SessionUser | null> {
-      const r = await request<AuthResponse>("POST", "/api/auth/recovery/complete", { token, newPassword });
-      remember(r);
-      return r.user ?? null;
-    },
-    getSetupStatus: async () => (await request<{ needsSetup: boolean }>("GET", "/api/setup/status")).needsSetup,
-    /** Creates the first (admin) account and signs in with it. */
-    async setup(username: string, password: string): Promise<SessionUser | null> {
-      const r = await request<AuthResponse>("POST", "/api/setup", { username, password });
-      remember(r);
-      return r.user ?? null;
-    },
-    /** The signed-in user, or null when there is no session (401). */
-    async me(): Promise<{ user: SessionUser | null } | null> {
-      try {
-        const r = await request<AuthResponse>("GET", "/api/auth/me");
-        remember(r);
-        return { user: r.user ?? null };
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) return null;
-        throw err;
-      }
-    },
-    async logout() {
-      try {
-        await request("POST", "/api/auth/logout");
-      } finally {
-        csrfToken = null;
-      }
-    },
-    /** Ends every other session; the response carries this session's rotated CSRF token. */
-    async changePassword(currentPassword: string, newPassword: string) {
-      remember(await request<{ csrfToken: string }>("POST", "/api/auth/password", { currentPassword, newPassword }));
-    },
-    listUsers: async () => (await request<{ users: UserRecord[] }>("GET", "/api/users")).users,
-    createUser: async (body: { username: string; password: string; role?: UserRole }) =>
-      (await request<{ user: UserRecord }>("POST", "/api/users", body)).user,
-    updateUser: (id: string, body: { role?: UserRole; password?: string }) => request<{ user?: UserRecord }>("PATCH", `/api/users/${encodeURIComponent(id)}`, body),
-    getUserData: (id: string) => request<UserDataCounts>("GET", `/api/users/${encodeURIComponent(id)}/data`),
-    deleteUser: (id: string) => request<unknown>("DELETE", `/api/users/${encodeURIComponent(id)}`),
     getRetention: async () => (await request<{ days: number }>("GET", "/api/settings/retention")).days,
     putRetention: async (days: number) => (await request<{ days: number }>("PUT", "/api/settings/retention", { days })).days,
     listInstances: async () => (await request<{ instances: Instance[] }>("GET", "/api/instances")).instances,

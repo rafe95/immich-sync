@@ -1,7 +1,7 @@
 /** /api/settings/retention and the periodic history pruning that applies it. */
 
 import { HttpError, json, readJsonObject } from "./http.ts";
-import type { AuthContext } from "./auth/auth.ts";
+import type { AuthContext } from "./auth/local-auth.ts";
 import { pruneHistory, type RunStore } from "./runs/store.ts";
 import { systemTimers, type Timers } from "./scheduler.ts";
 

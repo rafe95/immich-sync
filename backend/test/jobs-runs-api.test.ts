@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { FakeExecutor } from "./fake-executor.ts";
-import { loggedIn, seedUser, startTestServer } from "./helpers.ts";
+import { client, startTestServer } from "./helpers.ts";
 
 let stops: Array<() => unknown> = [];
 afterEach(() => {
@@ -10,117 +10,41 @@ afterEach(() => {
 
 async function setup(opts: { heartbeatMs?: number } = {}) {
   const executor = new FakeExecutor();
-  const t = startTestServer({ executor, ...opts });
+  const t = await startTestServer({ executor, ...opts });
   stops.push(t.stop);
-  const client = await loggedIn(t.base);
-  await t.ready;
   const mk = async (alias: string) =>
     (await t.store.create(t.adminId, { alias, apiUrl: `http://${alias}/api`, apiKeyEnc: Buffer.from("x"), note: null, isDefault: false })).id;
   const [A, B, C] = [await mk("A"), await mk("B"), await mk("C")] as [string, string, string];
   const job = (over: Record<string, unknown> = {}) => ({ name: "Nightly", steps: [{ operation: "copy", sourceId: A, targetId: B }], ...over });
-  return { ...t, ...client, adminId: t.adminId, executor, A, B, C, job };
+  return { ...t, ...client(t.base), adminId: t.adminId, executor, A, B, C, job };
 }
 
 describe("run attribution", () => {
-  test("started_by is the username of whoever started the run", async () => {
+  test("started_by is the local owner's username", async () => {
     const t = await setup();
-    await seedUser(t.users, "bob", "bobs long passphrase", "user");
-    const bob = await loggedIn(t.base, "bob", "bobs long passphrase");
-    const mine = async (alias: string) => (await t.store.create(bob.user.id, { alias, apiUrl: `http://${alias}/api`, apiKeyEnc: Buffer.from("x"), note: null, isDefault: false })).id;
-    const steps = [{ operation: "copy", sourceId: await mine("b1"), targetId: await mine("b2") }];
-    const adhoc = await bob.call("POST", "/api/runs", { name: "x", steps, dryRun: true });
+    const steps = [{ operation: "copy", sourceId: t.A, targetId: t.B }];
+    const adhoc = await t.call("POST", "/api/runs", { name: "x", steps, dryRun: true });
     expect(adhoc.status).toBe(202);
-    expect((await adhoc.json()).startedBy).toBe("bob");
-    const job = await (await bob.call("POST", "/api/jobs", { name: "Nightly", steps })).json();
-    const saved = await bob.call("POST", `/api/jobs/${job.id}/run`, { dryRun: true });
-    expect((await saved.json()).startedBy).toBe("bob");
-  });
-});
-
-describe("job ownership", () => {
-  test("jobs are private to their owner", async () => {
-    const t = await setup();
-    const created = await (await t.call("POST", "/api/jobs", t.job())).json();
-    await t.call("PUT", `/api/jobs/${created.id}/schedule`, { cron: "0 3 * * *" });
-    await seedUser(t.users, "bob", "bobs long passphrase", "user");
-    const bob = await loggedIn(t.base, "bob", "bobs long passphrase");
-    expect((await (await bob.call("GET", "/api/jobs")).json()).jobs).toEqual([]);
-    expect((await (await bob.call("GET", "/api/schedules")).json()).schedules).toEqual([]);
-    const missing = await t.call("GET", `/api/jobs/${crypto.randomUUID()}`);
-    expect(missing.status).toBe(404);
-    const missingBody = await missing.json();
-    const id = created.id;
-    const attempts: Array<[string, string, unknown?]> = [
-      ["GET", `/api/jobs/${id}`], ["PATCH", `/api/jobs/${id}`, { name: "x" }], ["DELETE", `/api/jobs/${id}`],
-      ["POST", `/api/jobs/${id}/run`, {}], ["GET", `/api/jobs/${id}/schedule`], ["PUT", `/api/jobs/${id}/schedule`, { cron: "0 4 * * *" }], ["DELETE", `/api/jobs/${id}/schedule`],
-    ];
-    for (const [method, path, body] of attempts) {
-      const res = await bob.call(method, path, body);
-      expect([method, path, res.status]).toEqual([method, path, 404]);
-    }
-    expect((await bob.call("GET", `/api/jobs/${id}`).then((r) => r.json()))).toEqual(missingBody);
-    // the owner's job is untouched
-    const still = await (await t.call("GET", `/api/jobs/${id}`)).json();
-    expect(still.name).toBe("Nightly");
-    expect(still.schedule).not.toBeNull();
-  });
-});
-
-describe("run ownership", () => {
-  test("runs are private to their owner", async () => {
-    const t = await setup();
-    const started = await (await t.call("POST", "/api/runs", { name: "x", steps: [{ operation: "copy", sourceId: t.A, targetId: t.B }], dryRun: true })).json();
+    expect((await adhoc.json()).startedBy).toBe(t.owner.username);
+    const job = await (await t.call("POST", "/api/jobs", { name: "Nightly", steps })).json();
+    const saved = await t.call("POST", `/api/jobs/${job.id}/run`, { dryRun: true });
+    expect((await saved.json()).startedBy).toBe(t.owner.username);
     await t.manager.whenIdle();
-    await seedUser(t.users, "bob", "bobs long passphrase", "user");
-    const bob = await loggedIn(t.base, "bob", "bobs long passphrase");
-    const list = await (await bob.call("GET", "/api/runs")).json();
-    expect(list.total).toBe(0);
-    expect(list.runs).toEqual([]);
-    const missing = await bob.call("GET", `/api/runs/${crypto.randomUUID()}`);
-    const missingBody = await missing.json();
-    for (const [method, path] of [["GET", ""], ["POST", "/cancel"], ["GET", "/log"], ["GET", "/events"]] as const) {
-      const res = await bob.call(method, `/api/runs/${started.id}${path}`);
-      expect([method, path, res.status]).toEqual([method, path, 404]);
-      expect(res.headers.get("content-type")).not.toContain("text/event-stream");
-      expect(await res.json()).toEqual(missingBody);
-    }
-    expect((await (await t.call("GET", "/api/runs")).json()).total).toBe(1);
-    expect((await t.runStore.system.getRun(started.id))!.ownerId).toBe(t.adminId);
-  });
-});
-
-describe("job instance ownership", () => {
-  test("a job cannot use another user's instance", async () => {
-    const t = await setup();
-    await seedUser(t.users, "bob", "bobs long passphrase", "user");
-    const bob = await loggedIn(t.base, "bob", "bobs long passphrase");
-    const create = await bob.call("POST", "/api/jobs", t.job());
-    expect(create.status).toBe(400);
-    expect((await create.json()).problems.length).toBeGreaterThan(0);
-    // bob's own instances work, but pointing his job at the admin's is refused on update too
-    const mine = async (alias: string) => (await t.store.create(bob.user.id, { alias, apiUrl: `http://${alias}/api`, apiKeyEnc: Buffer.from("x"), note: null, isDefault: false })).id;
-    const [b1, b2] = [await mine("b1"), await mine("b2")] as [string, string];
-    const job = await (await bob.call("POST", "/api/jobs", { name: "Mine", steps: [{ operation: "copy", sourceId: b1, targetId: b2 }] })).json();
-    const patch = await bob.call("PATCH", `/api/jobs/${job.id}`, { steps: [{ operation: "copy", sourceId: t.A, targetId: t.B }] });
-    expect(patch.status).toBe(400);
-    expect((await patch.json()).problems.length).toBeGreaterThan(0);
-    const adhoc = await bob.call("POST", "/api/runs", { name: "x", steps: [{ operation: "copy", sourceId: t.A, targetId: t.B }], dryRun: true });
-    expect(adhoc.status).toBe(400);
-    expect((await adhoc.json()).problems.length).toBeGreaterThan(0);
   });
 });
 
 describe("jobs API", () => {
-  test("requires a session and CSRF for every route", async () => {
+  test("cross-site writes are refused before any handler runs", async () => {
     const t = await setup();
-    for (const [method, path] of [["GET", "/api/jobs"], ["POST", "/api/jobs"], ["GET", "/api/runs"], ["POST", "/api/runs"], ["GET", "/api/schedules"], ["GET", `/api/runs/${crypto.randomUUID()}/events`]] as const) {
-      expect((await fetch(`${t.base}${path}`, { method, body: method === "POST" ? "{}" : undefined })).status).toBe(401);
-    }
-    const noCsrf = await fetch(`${t.base}/api/jobs`, { method: "POST", headers: { cookie: t.cookie }, body: JSON.stringify(t.job()) });
-    expect(noCsrf.status).toBe(403);
-    const put = await fetch(`${t.base}/api/jobs/${crypto.randomUUID()}/schedule`, { method: "PUT", headers: { cookie: t.cookie }, body: "{}" });
-    expect(put.status).toBe(403);
+    const evil = { origin: "http://evil.example" };
+    const post = await t.call("POST", "/api/jobs", t.job(), evil);
+    expect(post.status).toBe(403);
+    expect(await post.json()).toEqual({ message: "Cross-site request refused." });
+    expect((await t.call("PUT", `/api/jobs/${crypto.randomUUID()}/schedule`, {}, evil)).status).toBe(403);
+    expect((await t.call("POST", "/api/runs", {}, evil)).status).toBe(403);
     expect(await t.jobStore.list(t.adminId)).toEqual([]);
+    // the page's own origin and header-less clients are fine
+    expect((await t.call("POST", "/api/jobs", t.job(), { origin: t.base })).status).toBe(201);
   });
 
   test("create, get, list, update (replace steps / rename), delete", async () => {
@@ -217,7 +141,7 @@ describe("runs API", () => {
     const res = await t.call("POST", `/api/jobs/${j.id}/run`, { dryRun: true });
     expect(res.status).toBe(202);
     const run = await res.json();
-    expect(run).toMatchObject({ status: "queued", dryRun: true, trigger: "manual", startedBy: "admin", jobName: "Nightly" });
+    expect(run).toMatchObject({ status: "queued", dryRun: true, trigger: "manual", startedBy: "local", jobName: "Nightly" });
     await t.executor.hasStarted(1);
     expect((await (await t.call("GET", `/api/runs/${run.id}`)).json()).status).toBe("running");
     release();
@@ -334,7 +258,7 @@ describe("run events (SSE)", () => {
     const run = await (await t.call("POST", "/api/runs", { steps: [{ operation: "copy", sourceId: t.A, targetId: t.B }] })).json();
     await t.executor.hasStarted(1);
     const ac = new AbortController();
-    const res = await fetch(`${t.base}/api/runs/${run.id}/events`, { headers: { cookie: t.cookie }, signal: ac.signal });
+    const res = await fetch(`${t.base}/api/runs/${run.id}/events`, { signal: ac.signal });
     await readSse(res, (f) => f.length > 0);
     expect(t.manager.hub.subscriberCount(run.id)).toBe(1);
     // heartbeats keep the connection alive without events

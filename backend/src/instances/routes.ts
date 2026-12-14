@@ -4,9 +4,9 @@ import { checkInstance, validateInstanceInput, type InstanceCheck } from "@immic
 import { DecryptError, decryptSecret, encryptSecret } from "../crypto.ts";
 import { HttpError, json, readJsonObject } from "../http.ts";
 import { AliasTakenError, InstanceInUseError, isUuid, type InstancePatch, type InstanceStore } from "./store.ts";
-import type { OwnerWriteContext } from "../auth/owner-writes.ts";
+import type { OwnerWrite } from "../auth/local-auth.ts";
 
-type Ctx = { user: { id: string } } & OwnerWriteContext;
+type Ctx = { user: { id: string } } & { write: OwnerWrite };
 
 export type InstanceRouteDeps = {
   store: InstanceStore;

@@ -1,6 +1,6 @@
 <script lang="ts">
   import ProgressBar from "../ui/ProgressBar.svelte";
-  import { api } from "../lib/session.svelte.ts";
+  import { api } from "../lib/client.ts";
   import type { RunEvents } from "../lib/runEvents.svelte.ts";
   import { liveTiles, recentLines } from "../lib/flow/live.ts";
   import type { MapInput } from "../lib/flow/map.ts";

@@ -1,17 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseRetentionDays, passwordProblems } from "./settings.ts";
-
-describe("passwordProblems", () => {
-  const ok = { current: "old password here", next: "a brand new passphrase", confirm: "a brand new passphrase" };
-  test("valid form has no problems", () => expect(passwordProblems(ok)).toEqual([]));
-  test("requires current, length, difference and matching confirmation", () => {
-    expect(passwordProblems({ ...ok, current: "" })).toHaveLength(1);
-    expect(passwordProblems({ ...ok, next: "short", confirm: "short" })[0]).toContain("at least 12");
-    expect(passwordProblems({ current: "same password!", next: "same password!", confirm: "same password!" })[0]).toContain("differ");
-    expect(passwordProblems({ ...ok, confirm: "other" })[0]).toContain("does not match");
-    expect(passwordProblems({ ...ok, next: "x".repeat(257), confirm: "x".repeat(257) })[0]).toContain("at most 256");
-  });
-});
+import { parseRetentionDays } from "./settings.ts";
 
 describe("parseRetentionDays", () => {
   test("accepts whole numbers in range", () => {

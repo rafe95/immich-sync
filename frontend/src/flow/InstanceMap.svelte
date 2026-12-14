@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Edge, Node, NodeTypes } from "@xyflow/svelte";
-  import { api } from "../lib/session.svelte.ts";
+  import { api } from "../lib/client.ts";
   import type { Instance } from "../lib/api.ts";
   import AddInstanceNode from "./AddInstanceNode.svelte";
   import FlowCanvas from "./FlowCanvas.svelte";

@@ -24,3 +24,6 @@ postgres/
 
 # Private product specification (not published)
 SPEC.md
+
+# Generated secret key (DATA_DIR, lean branch)
+data/

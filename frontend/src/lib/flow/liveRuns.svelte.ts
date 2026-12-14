@@ -1,6 +1,6 @@
 import { SvelteMap } from "svelte/reactivity";
 import { createRunEvents, type RunEvents } from "../runEvents.svelte.ts";
-import type { api as Api } from "../session.svelte.ts";
+import type { api as Api } from "../client.ts";
 
 /**
  * One live event stream per active run, started and stopped as runs appear and finish.

@@ -1,7 +1,7 @@
 <script lang="ts">
   import Toggle from "./ui/Toggle.svelte";
   import { ApiError, type Instance } from "./lib/api.ts";
-  import { api } from "./lib/session.svelte.ts";
+  import { api } from "./lib/client.ts";
   import type { JobRecord } from "./lib/jobs.ts";
   import { jobsUsing } from "./lib/instances.ts";
 
