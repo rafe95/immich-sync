@@ -8,8 +8,12 @@ export type Version = { major: number; minor: number; patch: number };
  */
 export const MIN_SUPPORTED: Version = { major: 3, minor: 3, patch: 0 };
 
-/** Newest major.minor the engine has been tested against. Newer versions work but get a warning. */
-export const TESTED_UP_TO: Version = { major: 3, minor: 3, patch: Number.MAX_SAFE_INTEGER };
+/**
+ * Newest major.minor the engine has been tested against. Newer versions work but get a warning.
+ * v3.4: @immich/sdk 3.4.2 showed no change to the endpoints or DTOs the engine uses (only an added
+ * `featureLevel` on the version response); not yet exercised against a live v3.4 server.
+ */
+export const TESTED_UP_TO: Version = { major: 3, minor: 4, patch: Number.MAX_SAFE_INTEGER };
 
 export type VersionStatus = "supported" | "unsupported" | "untested";
 

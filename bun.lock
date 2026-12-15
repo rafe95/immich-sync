@@ -21,7 +21,7 @@
       "name": "@immich-sync/core",
       "version": "0.1.0",
       "dependencies": {
-        "@immich/sdk": "3.3.3",
+        "@immich/sdk": "3.4.2",
       },
     },
     "frontend": {
@@ -58,7 +58,7 @@
 
     "@immich-sync/frontend": ["@immich-sync/frontend@workspace:frontend"],
 
-    "@immich/sdk": ["@immich/sdk@3.3.3", "", { "dependencies": { "@oazapfts/runtime": "^1.0.2" } }, "sha512-qlXxWz6B4RDHY4KLaUFMfeFWGlV8w9uNlnhxiIM2Z6YWCfiSRkHqsnRiDaDPw6iz3UU9Y5VdYOoA5tbGHwOa3Q=="],
+    "@immich/sdk": ["@immich/sdk@3.4.2", "", { "dependencies": { "@oazapfts/runtime": "^1.0.2" } }, "sha512-oh9GAv1CAmu3CXk9ee3SDF6xw1XJ4Qh4VlKP0X8PKxkXhn1RO/vSttrAokNH2fCoWDQB5MRzaXi8vDs8g9+N6A=="],
 
     "@internationalized/date": ["@internationalized/date@3.12.3", "", { "dependencies": { "@swc/helpers": "^0.5.0" } }, "sha512-fuLX+3ZKLsxI73y8b01EG/WjHb6gE6weCqlfawPO27kBWGMh9G1yH6Csv1uU7/cac9H2GHmOMt6CjmuQ1aia4Q=="],
 

@@ -10,6 +10,6 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@immich/sdk": "3.3.3"
+    "@immich/sdk": "3.4.2"
   }
 }

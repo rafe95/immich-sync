@@ -14,7 +14,8 @@ describe("versions", () => {
     expect(versionStatus(parseVersion("3.2.4")!)).toBe("unsupported");
     expect(versionStatus(parseVersion("3.3.0")!)).toBe("supported");
     expect(versionStatus(parseVersion("3.3.4")!)).toBe("supported");
-    expect(versionStatus(parseVersion("3.4.0")!)).toBe("untested");
+    expect(versionStatus(parseVersion("3.4.2")!)).toBe("supported");
+    expect(versionStatus(parseVersion("3.5.0")!)).toBe("untested");
   });
 
   test("a mismatch between source and target is reported, equal versions are not", () => {
