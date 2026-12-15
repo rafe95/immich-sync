@@ -54,8 +54,10 @@
     {/if}
     {#if liveFailures.length}
       <div>
-        <h4 class="mb-1 text-xs font-semibold opacity-80">Failed assets</h4>
-        <ul class="space-y-1.5" aria-label="Failed assets">
+        <h4 class="mb-1 text-xs font-semibold opacity-80">Failed assets ({liveFailures.length})</h4>
+        <!-- Own scroll area: a run with hundreds of failures must not stretch the page. tabindex keeps it keyboard-scrollable. -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <ul class="max-h-80 space-y-1.5 overflow-y-auto overscroll-contain pr-1" aria-label="Failed assets" tabindex="0">
           {#each liveFailures as f (f.eventId)}
             <li class="flex justify-between gap-2 rounded-container border border-error-300-700 px-2 py-1.5">
               <span class="font-semibold break-all">{f.name}</span>

@@ -106,6 +106,8 @@ function targetState(assets: AssetResponseDto[]): TargetState {
   };
 }
 
+const NOT_ATTEMPTED = "Not attempted after another component failed.";
+
 function componentResult(
   component: PlannedComponent,
   status: CopyComponentStatus,
@@ -125,7 +127,11 @@ function groupResult(
   components: CopyComponentResult[],
   message?: string,
 ): CopyAssetResult {
-  const resultMessage = message ?? components.find((component) => component.message)?.message;
+  // The group message is what runs record, so it must name the component that actually failed, not one that was only
+  // skipped because of it (a Live Photo copies its video first; the photo then says "Not attempted ...").
+  const cause = components.find((component) => component.status === "failed" && component.message && component.message !== NOT_ATTEMPTED);
+  const resultMessage = message ??
+    (cause ? (cause.id === asset.id ? cause.message : `${cause.fileName}: ${cause.message}`) : components.find((component) => component.message)?.message);
   const status: CopyAssetStatus = components.some((component) => component.status === "cancelled")
     ? "cancelled"
     : components.some((component) => component.status === "failed")
@@ -305,7 +311,7 @@ async function copyAssetGroup(
       outcomes.set(component.id, componentResult(component, "failed", { message }));
       for (const remaining of asset.components) {
         if (!outcomes.has(remaining.id)) {
-          outcomes.set(remaining.id, componentResult(remaining, "failed", { message: "Not attempted after another component failed." }));
+          outcomes.set(remaining.id, componentResult(remaining, "failed", { message: NOT_ATTEMPTED }));
         }
       }
       break;

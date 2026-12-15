@@ -218,6 +218,22 @@ describe("copyAssets", () => {
     expect(targetPhoto?.livePhotoVideoId).toBe(targetVideo?.id);
   });
 
+  test("a failed Live Photo video is reported as the cause, not the skipped photo", async () => {
+    const photoBytes = bytes("photo after failed video");
+    const videoBytes = bytes("video that fails");
+    const photo = mediaAsset("lp-photo", photoBytes, "IMAGE", { livePhotoVideoId: "lp-video", originalFileName: "IMG_1.HEIC" });
+    const video = mediaAsset("lp-video", videoBytes, "VIDEO", { originalFileName: "IMG_1.MOV" });
+    const source = fake({ assets: [photo, video], originals: { [photo.id]: photoBytes, [video.id]: videoBytes } });
+    const target = fake({ uploadFailures: ["IMG_1.MOV"] });
+
+    const result = await runCopy(options(source, target));
+
+    expect(result.assets[0]?.status).toBe("failed");
+    expect(result.assets[0]?.message).toStartWith("IMG_1.MOV: Component copy failed (");
+    expect(result.assets[0]?.message).not.toContain("Not attempted");
+    expect(target.uploadedMedia).toHaveLength(0);
+  });
+
   test("fails closed for an existing unpaired Live Photo image", async () => {
     const photoBytes = bytes("existing photo");
     const videoBytes = bytes("missing companion");
